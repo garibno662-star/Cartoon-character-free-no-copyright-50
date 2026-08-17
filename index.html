@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <title>YouTube 2D Character Studio (Green Screen)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { display: flex; height: 100vh; font-family: sans-serif; background: #1a1a1a; color: white; }
+    
+    /* Left Sidebar: Character List (50 Characters) */
+    #sidebar { width: 300px; background: #2c2c2c; overflow-y: auto; padding: 15px; border-right: 2px solid #444; }
+    #sidebar h2 { margin-bottom: 15px; font-size: 18px; color: #4CAF50; }
+    .char-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .char-card { background: #3a3a3a; padding: 10px; border-radius: 6px; text-align: center; cursor: pointer; border: 1px solid #555; }
+    .char-card:hover { background: #4CAF50; }
+    .char-avatar { width: 50px; height: 50px; border-radius: 50%; margin-bottom: 5px; }
+
+    /* Main Studio Area */
+    #main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 15px; }
+    #canvas-container { border: 3px solid #555; box-shadow: 0 0 20px rgba(0,0,0,0.8); }
+    canvas { background: #00FF00; cursor: grab; } /* Green Screen Background */
+
+    /* Control Panel */
+    .controls { margin-top: 15px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    button { padding: 10px 18px; font-size: 14px; font-weight: bold; cursor: pointer; border: none; border-radius: 5px; background: #2196F3; color: white; }
+    button:hover { background: #0b7dda; }
+    button.rec { background: #f44336; }
+    button.rec:hover { background: #da190b; }
+    .bg-btn { background: #9c27b0; }
+  </style>
+</head>
+<body>
+
+  <!-- Left Sidebar for 50 Characters Selection -->
+  <div id="sidebar">
+    <h2>Select Character (50)</h2>
+    <div class="char-grid" id="charGrid"></div>
+  </div>
+
+  <!-- Main Canvas Studio -->
+  <div id="main">
+    <div id="canvas-container">
+      <canvas id="studioCanvas" width="900" height="500"></canvas>
+    </div>
+
+    <!-- Actions & Screen Recording Controls -->
+    <div class="controls">
+      <button onclick="setAction('idle')">🧍 Idle / Stand</button>
+      <button onclick="setAction('walk')">🚶 Walk</button>
+      <button onclick="setAction('run')">🏃 Run</button>
+      <button onclick="setAction('jump')">🦘 High Jump</button>
+      <button onclick="setAction('sit')">🪑 Sit Down</button>
+      <button class="bg-btn" onclick="toggleGreenScreen()">🟢 Toggle Green Screen</button>
+      <button class="rec" id="recBtn" onclick="toggleRecording()">🔴 Start Recording</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('studioCanvas');
+    const ctx = canvas.getContext('2d');
+    const charGrid = document.getElementById('charGrid');
+
+    // 50 Characters Data (Original Colors & Full Body Setup)
+    const charactersList = [
+      { id: 1, name: "बच्चा (Boy)", color: "#FF5722", skin: "#FFD54F" },
+      { id: 2, name: "किसान (Farmer)", color: "#8D6E63", skin: "#D7CCC8" },
+      { id: 3, name: "बूढ़ा (Old Man)", color: "#78909C", skin: "#FFE0B2" },
+      { id: 4, name: "डॉक्टर (Doctor)", color: "#00BCD4", skin: "#FFE0B2" },
+      { id: 5, name: "पुलिस (Police)", color: "#1A237E", skin: "#FFE0B2" },
+      { id: 6, name: "लड़की (Girl)", color: "#E91E63", skin: "#FFD54F" },
+      { id: 7, name: "टीचर (Teacher)", color: "#9C27B0", skin: "#FFE0B2" },
+      { id: 8, name: "साधु (Sadhu)", color: "#FF9800", skin: "#FFE0B2" }
+    ];
+
+    // Generate remaining up to 50 dynamically
+    for(let i = 9; i <= 50; i++) {
+      charactersList.push({
+        id: i,
+        name: `कैरेक्टर ${i}`,
+        color: `hsl(${i * 25}, 70%, 50%)`,
+        skin: "#FFE0B2"
+      });
+    }
+
+    let activeChar = {
+      x: 400, y: 250,
+      width: 60, height: 120,
+      state: 'idle',
+      name: 'किसान (Farmer)',
+      color: '#8D6E63',
+      skin: '#D7CCC8',
+      isDragging: false
+    };
+
+    let isGreenScreen = true;
+    let animFrame = 0;
+
+    // Populate Sidebar
+    charactersList.forEach(c => {
+      const card = document.createElement('div');
+      card.className = 'char-card';
+      card.innerHTML = `<div class="char-avatar" style="background:${c.color}"></div><div>${c.name}</div>`;
+      card.onclick = () => selectCharacter(c);
+      charGrid.appendChild(card);
+    });
+
+    function selectCharacter(c) {
+      activeChar.name = c.name;
+      activeChar.color = c.color;
+      activeChar.skin = c.skin;
+    }
+
+    // Render Loop
+    function draw() {
+      // Background
+      ctx.fillStyle = isGreenScreen ? "#00FF00" : "#333333";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      animFrame++;
+
+      // Draw Full Body Character
+      ctx.save();
+      ctx.translate(activeChar.x, activeChar.y);
+
+      let legOffset = 0;
+      if (activeChar.state === 'walk') legOffset = Math.sin(animFrame * 0.1) * 15;
+      if (activeChar.state === 'run') legOffset = Math.sin(animFrame * 0.2) * 25;
+
+      // Shadow
+      ctx.fillStyle = "rgba(0,0,0,0.2)";
+      ctx.beginPath();
+      ctx.ellipse(30, 120, 25, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Legs (Walk/Run/Sit)
+      ctx.strokeStyle = "#111";
+      ctx.lineWidth = 8;
+      if (activeChar.state === 'sit') {
+        ctx.beginPath(); ctx.moveTo(20, 80); ctx.lineTo(40, 100); ctx.lineTo(50, 120); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(40, 80); ctx.lineTo(60, 100); ctx.lineTo(70, 120); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.moveTo(20, 80); ctx.lineTo(20 + legOffset, 120); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(40, 80); ctx.lineTo(40 - legOffset, 120); ctx.stroke();
+      }
+
+      // Body (Cloth Color)
+      ctx.fillStyle = activeChar.color;
+      if (activeChar.state === 'sit') {
+        ctx.fillRect(10, 30, 40, 50);
+      } else {
+        ctx.fillRect(10, 30, 40, 55);
+      }
+
+      // Head (Skin Color)
+      ctx.fillStyle = activeChar.skin;
+      ctx.beginPath();
+      ctx.arc(30, 15, 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Eyes
+      ctx.fillStyle = "#000";
+      ctx.fillRect(22, 10, 4, 4);
+      ctx.fillRect(34, 10, 4, 4);
+
+      // Name Tag Below Character
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "bold 14px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(activeChar.name, 30, activeChar.state === 'sit' ? 140 : 145);
+
+      ctx.restore();
+
+      // Physics/Animation Updates
+      if (activeChar.state === 'walk') {
+        activeChar.x += 1.5;
+        if (activeChar.x > canvas.width) activeChar.x = -50;
+      } else if (activeChar.state === 'run') {
+        activeChar.x += 3.5;
+        if (activeChar.x > canvas.width) activeChar.x = -50;
+      }
+
+      requestAnimationFrame(draw);
+    }
+
+    function setAction(action) {
+      activeChar.state = action;
+      if (action === 'jump') {
+        let originalY = activeChar.y;
+        activeChar.y -= 70;
+        setTimeout(() => { activeChar.y = originalY; activeChar.state = 'idle'; }, 400);
+      }
+    }
+
+    function toggleGreenScreen() { isGreenScreen = !isGreenScreen; }
+
+    // Drag and Drop (Mouse Movement)
+    let startX, startY;
+    canvas.addEventListener('mousedown', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      if (mx >= activeChar.x && mx <= activeChar.x + 60 && my >= activeChar.y && my <= activeChar.y + 120) {
+        activeChar.isDragging = true;
+        startX = mx - activeChar.x;
+        startY = my - activeChar.y;
+      }
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      if (activeChar.isDragging) {
+        const rect = canvas.getBoundingClientRect();
+        activeChar.x = (e.clientX - rect.left) - startX;
+        activeChar.y = (e.clientY - rect.top) - startY;
+      }
+    });
+
+    canvas.addEventListener('mouseup', () => activeChar.isDragging = false);
+
+    // Canvas Recording (Screen Recorder)
+    let mediaRecorder;
+    let recordedChunks = [];
+    let isRecording = false;
+
+    function toggleRecording() {
+      const btn = document.getElementById('recBtn');
+      if (!isRecording) {
+        const stream = canvas.captureStream(30); // 30 FPS
+        mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+
+        recordedChunks = [];
+        mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
+
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(recordedChunks, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${activeChar.name}_greenscreen.webm`;
+          a.click();
+        };
+
+        mediaRecorder.start();
+        isRecording = true;
+        btn.innerText = "⏹️ Stop & Download Video";
+        btn.style.background = "#FF9800";
+      } else {
+        mediaRecorder.stop();
+        isRecording = false;
+        btn.innerText = "🔴 Start Recording";
+        btn.style.background = "#f44336";
+      }
+    }
+
+    draw();
+  </script>
+</body>
+</html>
